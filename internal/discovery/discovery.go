@@ -142,7 +142,11 @@ func New(cfg Config) (*Crawler, error) {
 	// (it may never on an isolated devnet), and strict discv5 peers reject such records.
 	ln.SetFallbackUDP(cfg.PortV5)
 	if !cfg.CLOnly {
-		ln.Set(netconf.EthEntry{ForkID: cfg.Network.CurrentForkID()})
+		// A zero id (a static network with no known fork hash, such as apothem) would advertise a
+		// hash no peer can match, so it is left out.
+		if id := cfg.Network.CurrentForkID(); id != (forkid.ID{}) {
+			ln.Set(netconf.EthEntry{ForkID: id})
+		}
 	}
 	if len(cfg.Eth2) > 0 {
 		ln.Set(netconf.Eth2Entry(cfg.Eth2))
@@ -270,7 +274,9 @@ func (c *Crawler) LocalNode() *enode.Node {
 }
 
 func (c *Crawler) SetELForkID(id forkid.ID) {
-	c.ln.Set(netconf.EthEntry{ForkID: id})
+	if id != (forkid.ID{}) {
+		c.ln.Set(netconf.EthEntry{ForkID: id})
+	}
 }
 
 func (c *Crawler) SetCLForkState(eth2, nfd []byte) {

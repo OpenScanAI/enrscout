@@ -18,6 +18,14 @@ import (
 // name yet (an override or a devnet genesis key) must still enter the checksum and Next.
 func (n *Network) forkIDAt(at uint64) forkid.ID {
 	n.load()
+	if n.static() {
+		// First known hash (the current one by convention), or the zero ID when none is known.
+		var id forkid.ID
+		if len(n.knownForkHashes) > 0 {
+			id.Hash = n.knownForkHashes[0]
+		}
+		return id
+	}
 	return n.forkIDFrom(n.idTimes, at)
 }
 

@@ -778,14 +778,19 @@ func currentForkConditionAt(at time.Time, networks []string) (string, []any, err
 		if err != nil {
 			return "", nil, err
 		}
-		state, err := netconf.CLForkStateAt(name, at)
-		if err != nil {
-			return "", nil, err
+		// A network without a consensus layer has no CL digest; the empty value matches no row.
+		clDigest := ""
+		if netconf.HasCL(name) {
+			state, err := netconf.CLForkStateAt(name, at)
+			if err != nil {
+				return "", nil, err
+			}
+			clDigest = hex.EncodeToString(state.Digest[:])
 		}
 		current := nw.CurrentForkIDAt(at)
 		args = append(args, name, hex.EncodeToString(current.Hash[:]))
 		args = append(args, bounds...)
-		args = append(args, hex.EncodeToString(state.Digest[:]))
+		args = append(args, clDigest)
 		parts = append(parts, part)
 	}
 	if len(parts) == 0 {

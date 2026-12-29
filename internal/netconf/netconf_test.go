@@ -22,6 +22,9 @@ func TestClassifyCurrentForkMatchesOwnNetwork(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Get(%q): %v", name, err)
 		}
+		if n.static() && len(n.knownForkHashes) == 0 {
+			continue // no fork hash to match, such as apothem
+		}
 		if got := Classify(n.CurrentForkIDAt(at)); got != name {
 			t.Errorf("Classify(current %s fork) = %q, want %q", name, got, name)
 		}
@@ -184,6 +187,9 @@ func TestCanonicalCurrentNextRangesAreDisjointAndOrdered(t *testing.T) {
 func TestForkHeadBlockCoversConfiguredBlockForks(t *testing.T) {
 	for _, name := range Names() {
 		n, _ := Get(name)
+		if n.ChainConfig == nil {
+			continue
+		}
 		v := reflect.ValueOf(n.ChainConfig).Elem()
 		typeOf := v.Type()
 		for i := 0; i < typeOf.NumField(); i++ {
@@ -200,6 +206,9 @@ func TestForkHeadBlockCoversConfiguredBlockForks(t *testing.T) {
 func TestRefreshClassifyWindowContainsCurrentFork(t *testing.T) {
 	for _, name := range Names() {
 		n, _ := Get(name)
+		if n.static() && len(n.knownForkHashes) == 0 {
+			continue
+		}
 		at := time.Now().Add(180 * 24 * time.Hour)
 		n.RefreshClassifyWindowAt(at)
 		current := n.CurrentForkIDAt(at)
@@ -265,6 +274,9 @@ func TestEveryNetworkHasBootnodes(t *testing.T) {
 			t.Errorf("%s has no EL bootnodes", name)
 		}
 		cl, err := CLBootnodes(name)
+		if !HasCL(name) {
+			continue
+		}
 		if err != nil {
 			t.Errorf("CLBootnodes(%q): %v", name, err)
 		} else if len(cl) == 0 {

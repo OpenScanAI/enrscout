@@ -188,7 +188,7 @@ func (n *Network) elTargetAt(at time.Time) (ELForkTarget, bool) {
 	var next, last *elForkTime
 	for i := range n.elForks {
 		f := &n.elForks[i]
-		if f.time <= n.genesis.Time() {
+		if f.time <= n.genesisTime() {
 			continue
 		}
 		// Fields are in activation order, so on a tie the last one names the era, before and after it

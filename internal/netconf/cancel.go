@@ -179,6 +179,9 @@ func (n *Network) cancel(c CancelledFork) (cancellation, []string, error) {
 }
 
 func (n *Network) compiledELForks() []elForkTime {
+	if n.ChainConfig == nil {
+		return mergeELForks(nil, elScheduleOverrides[n.Name], n.extraELForks)
+	}
 	return mergeELForks(forkTimes(n.ChainConfig), elScheduleOverrides[n.Name], n.extraELForks)
 }
 
@@ -358,7 +361,7 @@ func (n *Network) indexCancellations() {
 		}
 	}
 	original := n.compiledELForks()
-	times := idForkTimes(original, n.genesis.Time())
+	times := idForkTimes(original, n.genesisTime())
 	for _, f := range original {
 		if f.time >= first {
 			add(n.forkIDFrom(times, f.time), f.time)
@@ -380,7 +383,7 @@ func (n *Network) indexCancellations() {
 
 func (n *Network) withCancelledTime(cancelled uint64) []uint64 {
 	times := slices.Clone(n.idTimes)
-	if cancelled > n.genesis.Time() {
+	if cancelled > n.genesisTime() {
 		times = append(times, cancelled)
 		slices.Sort(times)
 		times = slices.Compact(times)
@@ -487,6 +490,7 @@ func ResetForTest(names ...string) (restore func()) {
 
 func (n *Network) unloadedCopy() *Network {
 	c := &Network{Name: n.Name, NetworkID: n.NetworkID, ChainConfig: n.ChainConfig, genesisFn: n.genesisFn,
+		genesisHash: n.genesisHash, genesisDifficulty: n.genesisDifficulty, knownForkHashes: n.knownForkHashes,
 		bootnodes: n.bootnodes, clBootnodes: n.clBootnodes, extraELForks: n.extraELForks}
 	if n.originalCL != nil {
 		c.cl = n.originalCL.clone()

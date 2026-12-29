@@ -15,6 +15,9 @@ import (
 
 func TestForkIDMatchesGeth(t *testing.T) {
 	for _, n := range registry {
+		if n.static() {
+			continue
+		}
 		plain := &Network{Name: n.Name + "-without-overrides", ChainConfig: n.ChainConfig, genesisFn: n.genesisFn}
 		plain.load()
 		times := []uint64{0, plain.genesis.Time(), math.MaxUint64}
@@ -133,6 +136,9 @@ func TestForkIDMatchesGethOnNegativeBlock(t *testing.T) {
 func TestELAndCLForksActivateTogether(t *testing.T) {
 	for _, n := range registry {
 		n.load()
+		if n.cl == nil {
+			continue
+		}
 		forks, err := n.cl.transitions()
 		if err != nil {
 			t.Fatal(err)

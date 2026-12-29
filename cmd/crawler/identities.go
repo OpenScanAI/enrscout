@@ -80,12 +80,16 @@ func identitySpecs(networks []string, basePort, elIdentitiesPerNetwork, walkerEL
 			specs = append(specs, el)
 			port++
 		}
-		cl := identitySpec{Network: network, Layer: layerCL, DiscoveryPort: port, Walker: true}
-		if withTransports {
-			cl.TCPPort = port + 1
-			cl.QUICPort = port + 1
+		// Networks without a consensus layer (XDC) get no CL identity; its ports stay reserved so every
+		// other network keeps its deterministic port assignment.
+		if netconf.HasCL(network) {
+			cl := identitySpec{Network: network, Layer: layerCL, DiscoveryPort: port, Walker: true}
+			if withTransports {
+				cl.TCPPort = port + 1
+				cl.QUICPort = port + 1
+			}
+			specs = append(specs, cl)
 		}
-		specs = append(specs, cl)
 		port += 2
 	}
 	return specs, nil

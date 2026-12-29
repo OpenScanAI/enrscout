@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"net"
 	"os"
@@ -396,7 +397,7 @@ func run() error {
 		// population is predominantly mainnet. Other networks can still be
 		// classified from their authoritative Status reply or an inbound dial.
 		legacyStatusName := "mainnet"
-		if len(advertisedNetworks) == 1 {
+		if len(advertisedNetworks) == 1 || !slices.Contains(advertisedNetworks, legacyStatusName) {
 			legacyStatusName = advertisedNetworks[0]
 		}
 		legacyStatusNetwork, _ := netconf.Get(legacyStatusName)

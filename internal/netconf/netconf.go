@@ -80,6 +80,12 @@ type Network struct {
 	bootnodes   []string
 	clBootnodes []string
 
+	// Static networks (XDC) have no go-ethereum ChainConfig, genesis builder or consensus layer:
+	// they are identified by a fixed genesis hash and an allow-list of known EL fork hashes.
+	genesisHash       common.Hash
+	genesisDifficulty uint64
+	knownForkHashes   [][4]byte
+
 	// extraELForks are devnet genesis forks that the pinned go-ethereum has no field for.
 	extraELForks []elForkTime
 	// Set only by ApplyCancellations at startup.
@@ -107,8 +113,22 @@ type forkMemo struct {
 	id  forkid.ID
 }
 
+func (n *Network) static() bool { return n.genesisFn == nil }
+
+// genesisTime is 0 for a static network, whose genesis timestamp is never consulted.
+func (n *Network) genesisTime() uint64 {
+	if n.genesis == nil {
+		return 0
+	}
+	return n.genesis.Time()
+}
+
 func (n *Network) load() {
 	n.once.Do(func() {
+		if n.static() {
+			n.indexCancellations()
+			return
+		}
 		n.genesis = n.genesisFn().ToBlock()
 		n.elForks = slices.DeleteFunc(n.compiledELForks(), func(f elForkTime) bool {
 			return slices.ContainsFunc(n.cancellations, func(c cancellation) bool { return c.elName == f.name && c.elTime == f.time })
@@ -138,6 +158,13 @@ func (n *Network) gatherHashes(at time.Time) map[[4]byte]struct{} {
 		lookback = int64(730 * 24 * 3600)
 		ahead    = int64(365 * 24 * 3600)
 	)
+	if n.static() {
+		set := make(map[[4]byte]struct{}, len(n.knownForkHashes))
+		for _, h := range n.knownForkHashes {
+			set[h] = struct{}{}
+		}
+		return set
+	}
 	now := at.Unix()
 	start := int64(n.genesis.Time())
 	if lb := now - lookback; lb > start {
@@ -260,9 +287,11 @@ func ForkEraTokenAt(at time.Time, requested ...string) (string, time.Time, error
 			return "", time.Time{}, err
 		}
 		el := n.CurrentForkIDAt(at).Hash
-		state, err := CLForkStateAt(name, at)
-		if err != nil {
-			return "", time.Time{}, err
+		var state CLForkState
+		if n.cl != nil {
+			if state, err = CLForkStateAt(name, at); err != nil {
+				return "", time.Time{}, err
+			}
 		}
 		passed, cancelledNext := n.cancelledEraAt(at)
 		parts = append(parts, name+":"+hex.EncodeToString(el[:])+":"+hex.EncodeToString(state.Digest[:])+passed)
@@ -283,12 +312,18 @@ func ForkEraTokenAt(at time.Time, requested ...string) (string, time.Time, error
 
 func (n *Network) GenesisHash() common.Hash {
 	n.load()
+	if n.static() {
+		return n.genesisHash
+	}
 	return n.genesis.Hash()
 }
 
 // GenesisDifficulty is the total difficulty at genesis — the correct eth/68 Status TD for a not-yet-synced node.
 func (n *Network) GenesisDifficulty() *big.Int {
 	n.load()
+	if n.static() {
+		return new(big.Int).SetUint64(n.genesisDifficulty)
+	}
 	return n.genesis.Difficulty()
 }
 
@@ -363,6 +398,12 @@ var registry = []*Network{
 		cl: hoodiCL, bootnodes: hoodiELBootnodes, clBootnodes: hoodiCLBootnodes},
 	{Name: "sepolia", NetworkID: 11155111, ChainConfig: params.SepoliaChainConfig, genesisFn: core.DefaultSepoliaGenesisBlock,
 		cl: sepoliaCL, bootnodes: sepoliaELBootnodes, clBootnodes: sepoliaCLBootnodes},
+	// XDC: no ChainConfig, no CL. Known fork hashes come from live GP5 ENRs; the legacy XDPoSChain
+	// client has no ENR and is classified by its Status. Apothem's GP5 fork hash is not yet known.
+	{Name: "xdc", NetworkID: 50, genesisHash: common.HexToHash("0x4a9d748bd78a8d0385b67788c2435dcdb914f98a96250b68863a1f8b7642d6b1"),
+		genesisDifficulty: 1, knownForkHashes: [][4]byte{{0x44, 0xf5, 0x26, 0x82}}, bootnodes: xdcELBootnodes},
+	{Name: "apothem", NetworkID: 51, genesisHash: common.HexToHash("0xbdea512b4f12ff1135ec92c00dc047ffb93890c2ea1aa0eefe9b013d80640075"),
+		genesisDifficulty: 1, bootnodes: apothemELBootnodes},
 }
 
 // elScheduleOverrides schedules EL forks that the pinned go-ethereum does not carry yet, by network.
@@ -484,6 +525,13 @@ func ParseNetworkList(csv string) ([]string, error) {
 	return out, nil
 }
 
+// HasCL reports whether the network has a consensus layer (XDC has none). An unknown name reports true
+// so callers keep their own unknown-network error path.
+func HasCL(name string) bool {
+	n, err := Get(name)
+	return err != nil || n.cl != nil
+}
+
 func Names() []string {
 	out := make([]string, len(registry))
 	for i, n := range registry {
@@ -512,6 +560,9 @@ func Bootnodes(name string) ([]*enode.Node, error) {
 // are copied from upstream configs that occasionally ship a record go-ethereum rejects.
 func CLBootnodes(name string) ([]*enode.Node, error) {
 	n, err := Get(name)
+	if err == nil && n.static() {
+		return nil, nil // no consensus layer
+	}
 	if err != nil || len(n.clBootnodes) == 0 {
 		return nil, fmt.Errorf("no consensus bootnodes for network %q", name)
 	}

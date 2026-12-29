@@ -38,7 +38,7 @@ func ScheduleAt(network string, at time.Time) ([]ScheduledFork, error) {
 	}
 	// On a tie the last fork names the era, as in elTargetAt and clNetwork.targetAt.
 	for _, f := range n.elForks {
-		if f.time > n.genesis.Time() && f.time <= math.MaxInt64 {
+		if f.time > n.genesisTime() && f.time <= math.MaxInt64 {
 			entry(int64(f.time)).EL = f.name
 		}
 	}

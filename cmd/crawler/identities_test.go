@@ -134,3 +134,23 @@ func TestWalkerNameIsStableAndDistinct(t *testing.T) {
 		t.Fatalf("CL walker name = %q", got)
 	}
 }
+
+func TestIdentitySpecsSkipCLForNetworksWithoutOne(t *testing.T) {
+	specs, err := identitySpecs([]string{"xdc", "mainnet"}, 30303, 1, 1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []identitySpec{
+		{Network: "xdc", Layer: layerEL, Walker: true, DiscoveryPort: 30303, TCPPort: 30303},
+		{Network: "mainnet", Layer: layerEL, Walker: true, DiscoveryPort: 30306, TCPPort: 30306},
+		{Network: "mainnet", Layer: layerCL, Walker: true, DiscoveryPort: 30307, TCPPort: 30308, QUICPort: 30308},
+	}
+	if len(specs) != len(want) {
+		t.Fatalf("got %+v", specs)
+	}
+	for i := range want {
+		if specs[i] != want[i] {
+			t.Errorf("spec[%d] = %+v, want %+v", i, specs[i], want[i])
+		}
+	}
+}

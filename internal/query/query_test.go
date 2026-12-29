@@ -930,16 +930,18 @@ func forkCorpus(t *testing.T, at time.Time, boundaries []time.Time) []forkCorpus
 		add(name, "el", nil, u64(0), "NULL hash")
 		add(name, "el", currentHash, nil, "NULL next")
 
-		state, err := netconf.CLForkStateAt(name, at)
-		if err != nil {
-			t.Fatal(err)
-		}
-		clDigest := hex.EncodeToString(state.Digest[:])
-		// CL ignores fork_next entirely, and MaxUint64 is its common value: CLForkState
-		// defaults NextForkEpoch to MaxUint64 when no fork is scheduled.
-		for _, next := range []any{u64(0), u64(1), u64(math.MaxUint64), nil} {
-			add(name, "cl", clDigest, next, "current CL digest")
-			add(name, "cl", "ffffffff", next, "stale CL digest")
+		if netconf.HasCL(name) {
+			state, err := netconf.CLForkStateAt(name, at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			clDigest := hex.EncodeToString(state.Digest[:])
+			// CL ignores fork_next entirely, and MaxUint64 is its common value: CLForkState
+			// defaults NextForkEpoch to MaxUint64 when no fork is scheduled.
+			for _, next := range []any{u64(0), u64(1), u64(math.MaxUint64), nil} {
+				add(name, "cl", clDigest, next, "current CL digest")
+				add(name, "cl", "ffffffff", next, "stale CL digest")
+			}
 		}
 
 		add(name, "unknown", currentHash, u64(0), "unknown layer")
