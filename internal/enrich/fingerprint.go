@@ -42,14 +42,28 @@ const (
 	maxEthVersion     = 72
 	// eth/69 replaced the TD Status with the block-range format; eth/70-72 change only non-Status messages, so the range format still applies.
 	ethRangeStatusVersion = 69
+	// XDC speaks its own eth versions: 62-65 and 100-101 carry the pre-EIP-2124 five-field Status (no
+	// fork id). We advertise 63 (the XDPoSChain legacy client) and 100 (legacy and GP5); 101 is only decoded.
+	ethXDCLegacyVersion = 63
+	ethXDCVersion       = 100
+	ethXDCStatusMax     = 101
 )
 
+// isXDCStatusVersion reports the versions whose Status is the pre-forkid five-field list.
+func isXDCStatusVersion(v uint) bool { return v < minEthVersion || v >= ethXDCVersion }
+
 func ethCaps() []p2p.Cap {
-	caps := make([]p2p.Cap, 0, maxEthVersion-minEthVersion+2)
+	caps := make([]p2p.Cap, 0, maxEthVersion-minEthVersion+4)
+	caps = append(caps, p2p.Cap{Name: "eth", Version: ethXDCVersion})
 	for v := maxEthVersion; v >= minEthVersion; v-- {
 		caps = append(caps, p2p.Cap{Name: "eth", Version: uint(v)})
 	}
+	caps = append(caps, p2p.Cap{Name: "eth", Version: ethXDCLegacyVersion})
 	return append(caps, p2p.Cap{Name: "snap", Version: 1})
+}
+
+func ethVersionAdvertised(v uint) bool {
+	return v >= minEthVersion && v <= maxEthVersion || v == ethXDCLegacyVersion || v == ethXDCVersion
 }
 
 type protoHandshake struct {
@@ -405,6 +419,21 @@ type ethStatusLegacy struct {
 	ForkID          forkid.ID
 }
 
+// ethStatusXDC is the XDC eth/62-65 and eth/100-101 Status: no fork id. Trailing fields are
+// tolerated because eth/101 may append some.
+type ethStatusXDC struct {
+	ProtocolVersion uint32
+	NetworkID       uint64
+	TD              *big.Int
+	Head            common.Hash
+	Genesis         common.Hash
+	Rest            []rlp.RawValue `rlp:"tail"`
+}
+
+func (s *ethStatusXDC) fields() (uint32, uint64, common.Hash, forkid.ID) {
+	return s.ProtocolVersion, s.NetworkID, s.Genesis, forkid.ID{}
+}
+
 type ethStatusRange struct {
 	ProtocolVersion uint32
 	NetworkID       uint64
@@ -422,7 +451,12 @@ func exchangeEthStatus(conn *rlpx.Conn, caps []p2p.Cap, local *netconf.Network, 
 	}
 	genesis := local.GenesisHash()
 	var status any
-	if version >= ethRangeStatusVersion {
+	if isXDCStatusVersion(version) {
+		status = &ethStatusXDC{
+			ProtocolVersion: uint32(version), NetworkID: local.NetworkID, TD: local.GenesisDifficulty(),
+			Head: genesis, Genesis: genesis,
+		}
+	} else if version >= ethRangeStatusVersion {
 		status = &ethStatusRange{
 			ProtocolVersion: uint32(version), NetworkID: local.NetworkID, Genesis: genesis,
 			ForkID: local.CurrentForkID(), LatestBlockHash: genesis,
@@ -476,7 +510,9 @@ func (s *ethStatusLegacy) fields() (uint32, uint64, common.Hash, forkid.ID) {
 
 func decodeEthStatus(data []byte, version uint, fp *Fingerprint) error {
 	var status ethStatus = &ethStatusLegacy{}
-	if version >= ethRangeStatusVersion {
+	if isXDCStatusVersion(version) {
+		status = &ethStatusXDC{}
+	} else if version >= ethRangeStatusVersion {
 		status = &ethStatusRange{}
 	}
 	if err := rlp.DecodeBytes(data, status); err != nil {
@@ -498,7 +534,7 @@ func decodeEthStatus(data []byte, version uint, fp *Fingerprint) error {
 func negotiatedEthVersion(caps []p2p.Cap) uint {
 	var best uint
 	for _, cap := range caps {
-		if cap.Name == "eth" && cap.Version >= minEthVersion && cap.Version <= maxEthVersion && cap.Version > best {
+		if cap.Name == "eth" && ethVersionAdvertised(cap.Version) && cap.Version > best {
 			best = cap.Version
 		}
 	}

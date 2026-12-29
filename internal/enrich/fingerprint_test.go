@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/forkid"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/p2p"
 	"github.com/ethereum/go-ethereum/p2p/enode"
@@ -512,14 +514,20 @@ func TestNegotiatedEthVersion(t *testing.T) {
 
 func TestEthCapsMatchNegotiationRange(t *testing.T) {
 	caps := ethCaps()
-	if got := negotiatedEthVersion(caps); got != maxEthVersion {
-		t.Fatalf("negotiatedEthVersion(ethCaps()) = %d, want maxEthVersion %d", got, maxEthVersion)
+	// XDC peers share 63/100, Ethereum peers never advertise them: against an Ethereum cap set the
+	// highest common version is still maxEthVersion.
+	if got := negotiatedEthVersion(caps); got != ethXDCVersion {
+		t.Fatalf("negotiatedEthVersion(ethCaps()) = %d, want %d", got, ethXDCVersion)
 	}
 	var minSeen, maxSeen uint
-	var snap bool
+	var snap, has63, has100 bool
 	for _, c := range caps {
 		switch c.Name {
 		case "eth":
+			has63, has100 = has63 || c.Version == 63, has100 || c.Version == 100
+			if c.Version < minEthVersion || c.Version > maxEthVersion {
+				continue
+			}
 			if minSeen == 0 || c.Version < minSeen {
 				minSeen = c.Version
 			}
@@ -529,6 +537,9 @@ func TestEthCapsMatchNegotiationRange(t *testing.T) {
 		case "snap":
 			snap = true
 		}
+	}
+	if !has63 || !has100 {
+		t.Fatal("ethCaps() must advertise eth/63 and eth/100")
 	}
 	if minSeen != minEthVersion || maxSeen != maxEthVersion || !snap {
 		t.Fatalf("ethCaps() range = eth/%d..%d snap=%v, want eth/%d..%d snap=true", minSeen, maxSeen, snap, minEthVersion, maxEthVersion)
@@ -705,4 +716,96 @@ func TestInboundListenerCloseWaitsForHandlers(t *testing.T) {
 	if !finished.Load() {
 		t.Fatal("Close returned before the handler completed")
 	}
+}
+
+func TestXDCNegotiation(t *testing.T) {
+	eth := func(vs ...uint) (caps []p2p.Cap) {
+		for _, v := range vs {
+			caps = append(caps, p2p.Cap{Name: "eth", Version: v})
+		}
+		return append(caps, p2p.Cap{Name: "snap", Version: 1})
+	}
+	for name, tc := range map[string]struct {
+		caps []p2p.Cap
+		want uint
+	}{
+		"gp5":         {eth(63, 69, 70, 100, 101), 100},
+		"legacy":      {eth(62, 63, 100), 100},
+		"legacy only": {eth(62, 63), 63},
+		"ethereum":    {eth(66, 67, 68), 68},
+	} {
+		if got := negotiatedEthVersion(tc.caps); got != tc.want {
+			t.Errorf("%s: negotiated %d, want %d", name, got, tc.want)
+		}
+	}
+	for v, want := range map[uint]bool{63: true, 65: true, 66: false, 68: false, 69: false, 72: false, 100: true, 101: true} {
+		if isXDCStatusVersion(v) != want {
+			t.Errorf("isXDCStatusVersion(%d) = %v, want %v", v, !want, want)
+		}
+	}
+}
+
+func TestDecodeXDCStatus(t *testing.T) {
+	type fiveFields struct {
+		ProtocolVersion uint32
+		NetworkID       uint64
+		TD              *big.Int
+		Head, Genesis   common.Hash
+	}
+	type sixFields struct {
+		ProtocolVersion uint32
+		NetworkID       uint64
+		TD              *big.Int
+		Head, Genesis   common.Hash
+		Extra           uint64
+	}
+	for _, nw := range []string{"xdc", "apothem"} {
+		n, err := netconf.Get(nw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, version := range []uint{63, 100, 101} {
+			base := fiveFields{uint32(version), n.NetworkID, big.NewInt(1), common.Hash{1}, n.GenesisHash()}
+			for name, msg := range map[string]any{"five": &base, "trailing": &sixFields{base.ProtocolVersion, base.NetworkID, base.TD, base.Head, base.Genesis, 7}} {
+				data, err := rlp.EncodeToBytes(msg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var fp Fingerprint
+				if err := decodeEthStatus(data, version, &fp); err != nil {
+					t.Fatalf("%s eth/%d %s: %v", nw, version, name, err)
+				}
+				if fp.Network != nw || fp.ForkID != (forkid.ID{}) {
+					t.Fatalf("%s eth/%d %s: decoded %+v", nw, version, name, fp)
+				}
+			}
+		}
+	}
+	// A five-field Status under eth/68 is not valid (it requires the fork id).
+	data, _ := rlp.EncodeToBytes(&fiveFields{68, 50, big.NewInt(1), common.Hash{}, common.Hash{}})
+	if err := decodeEthStatus(data, 68, new(Fingerprint)); err == nil {
+		t.Fatal("five-field eth/68 status decoded")
+	}
+}
+
+func TestExchangeXDCStatusSendsFiveFields(t *testing.T) {
+	// Our own Status for eth/100 must be exactly five fields.
+	n, _ := netconf.Get("xdc")
+	data, err := rlp.EncodeToBytes(&ethStatusXDC{ProtocolVersion: 100, NetworkID: n.NetworkID, TD: n.GenesisDifficulty(), Genesis: n.GenesisHash()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := rlp.CountValues(mustSplitList(t, data))
+	if err != nil || items != 5 {
+		t.Fatalf("status has %d fields (err %v), want 5", items, err)
+	}
+}
+
+func mustSplitList(t *testing.T, data []byte) []byte {
+	t.Helper()
+	_, content, _, err := rlp.Split(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return content
 }
