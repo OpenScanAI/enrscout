@@ -95,7 +95,15 @@ func (p *fingerprintPool) startEL(ctx context.Context, cr *crawler, workers int,
 				}
 				start := time.Now()
 				if task.legacy {
-					r, err := cr.fp.ProbeStatus(ctx, task.n, legacyStatus)
+					// Send the node's own network Status when it is known (seeds, ENR fork IDs): a
+					// mismatched genesis gets the crawler disconnected and, on reth, its IP banned.
+					status := legacyStatus
+					if name := cr.set.NetworkOf(task.n.ID()); name != "" && name != legacyStatus.Name {
+						if nw, err := netconf.Get(name); err == nil {
+							status = nw
+						}
+					}
+					r, err := cr.fp.ProbeStatus(ctx, task.n, status)
 					observeFingerprintAttempt("el", "outbound", time.Since(start), err)
 					if task.claimed {
 						if err != nil && ctx.Err() != nil {
