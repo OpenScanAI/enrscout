@@ -78,7 +78,7 @@ func TestPingBondAndFindnode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := Listen(conn, key, nil)
+	n := Listen(conn, key, nil, 0)
 	defer n.Close()
 	if err := n.Ping(remote); err != nil {
 		t.Fatalf("ping: %v", err)

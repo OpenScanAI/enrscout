@@ -69,6 +69,7 @@ type known struct {
 type Node struct {
 	conn *net.UDPConn
 	priv *ecdsa.PrivateKey
+	tcp  uint16 // RLPx port advertised in our pings, so busy XDC peers can dial us back (inbound fingerprint)
 
 	mu       sync.Mutex
 	waiting  []*pending
@@ -85,9 +86,10 @@ type Node struct {
 }
 
 // Listen starts the endpoint on conn and walks from the bootnodes. The Node owns conn.
-func Listen(conn *net.UDPConn, key *ecdsa.PrivateKey, bootnodes []*enode.Node) *Node {
+// tcp is the identity's RLPx listen port (0 = none) advertised in each ping's From endpoint.
+func Listen(conn *net.UDPConn, key *ecdsa.PrivateKey, bootnodes []*enode.Node, tcp int) *Node {
 	n := &Node{
-		conn: conn, priv: key,
+		conn: conn, priv: key, tcp: uint16(tcp),
 		pongedUs: map[enode.ID]time.Time{}, pingedUs: map[enode.ID]time.Time{},
 		known: map[enode.ID]*known{}, out: make(chan *enode.Node, 1024), quit: make(chan struct{}),
 	}
@@ -152,7 +154,7 @@ func (n *Node) Ping(x *enode.Node) error {
 	addr := &net.UDPAddr{IP: x.IP(), Port: x.UDP()}
 	to := v4wire.Endpoint{IP: x.IP(), UDP: uint16(x.UDP()), TCP: uint16(x.TCP())}
 	req := &v4wire.Ping{
-		Version: 4, From: v4wire.Endpoint{IP: net.IPv4zero.To4()}, To: to,
+		Version: 4, From: n.from(), To: to,
 		Expiration: uint64(time.Now().Add(expiration).Unix()),
 	}
 	pkt, hash, err := encode(n.priv, PingXDC, req)
@@ -432,4 +434,14 @@ func decode(pkt []byte) (kind byte, body []byte, pub *ecdsa.PublicKey, hash []by
 		return 0, nil, nil, nil, err
 	}
 	return sigdata[0], sigdata[1:], pub, hash, nil
+}
+
+// from is our ping's From endpoint: unspecified IP (the remote uses the packet source), this socket's
+// UDP port and the identity's RLPx TCP port. TCP 0 would leave XDPoSChain peers nothing to dial back.
+func (n *Node) from() v4wire.Endpoint {
+	var udp uint16
+	if a, ok := n.conn.LocalAddr().(*net.UDPAddr); ok {
+		udp = uint16(a.Port)
+	}
+	return v4wire.Endpoint{IP: net.IPv4zero.To4(), UDP: udp, TCP: n.tcp}
 }

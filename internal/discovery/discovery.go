@@ -220,7 +220,7 @@ func New(cfg Config) (*Crawler, error) {
 				c.Close()
 				return nil, fmt.Errorf("listen %s xdc discovery: %w", fam, err)
 			}
-			xn := xdcv4.Listen(xconn, key, cfg.Bootnodes)
+			xn := xdcv4.Listen(xconn, key, cfg.Bootnodes, cfg.TCP)
 			c.closers = append(c.closers, xn.Close)
 			c.endpoints = append(c.endpoints, endpoint{proto: "v4", family: fam, iter: xn.Iterator(), res: xn, xdc: xn})
 		}

@@ -28,7 +28,7 @@ func main() {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	d := xdcv4.Listen(conn, key, nil)
+	d := xdcv4.Listen(conn, key, nil, 0)
 	defer d.Close()
 	fp, err := enrich.NewFingerprinterWithPolicy(10*time.Second, 4, key, false)
 	if err != nil {
