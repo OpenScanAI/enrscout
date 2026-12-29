@@ -117,3 +117,5 @@ func ForkTargetPhase(t *testing.T, name string, at time.Time) string {
 	}
 	return target.Phase()
 }
+
+func forkidWith(a, b, c, d byte) forkid.ID { return forkid.ID{Hash: [4]byte{a, b, c, d}} }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MysticRyuujin/enrscout/internal/store"
+	"github.com/ethereum/go-ethereum/p2p/enode"
 )
 
 // config is the crawler's validated configuration. Parsing and every constraint check live here,
@@ -21,6 +22,10 @@ type config struct {
 	devnetForce         bool
 	allowPrivate        bool
 	advertiserNets      string
+	advertiserNetsSet   bool
+	advertiserMax       int
+	networkSource       string
+	extraBootnodes      []*enode.Node
 	advertiserBase      int
 	elIdentities        int
 	walkerELIds         int
@@ -71,6 +76,8 @@ func parseFlags() (*config, error) {
 	flag.BoolVar(&c.devnetForce, "devnet-force-unclassified", false, "in --devnet-only mode, classify in-range TCP records without fork metadata as devnet EL (isolated interoperability tests only)")
 	flag.BoolVar(&c.allowPrivate, "allow-private-ips", false, "keep nodes with private IPs (needed to crawl an isolated devnet)")
 	flag.StringVar(&c.advertiserNets, "advertiser-networks", "mainnet,hoodi,sepolia", "comma-separated networks receiving EL and CL advertiser identities")
+	flag.StringVar(&c.networkSource, "network-source", "", "http(s) base URL (GET <url>/api/v1/networks) or JSON file listing the networks; when set it is the whole registry (bearer token from $NETWORK_SOURCE_TOKEN)")
+	flag.IntVar(&c.advertiserMax, "advertiser-max-networks", 8, "with --network-source and no --advertiser-networks, advertise at most this many networks (XDC mainnet and apothem always, then most populated)")
 	flag.IntVar(&c.advertiserBase, "advertiser-port-base", 30303, "first port in the contiguous advertiser identity range")
 	flag.IntVar(&c.elIdentities, "el-identities-per-network", 1, "independently keyed EL discovery and RLPx advertiser identities per network")
 	flag.IntVar(&c.walkerELIds, "walker-el-identities", 1, "EL identities per network whose DHT random walks feed resolution (0 = all; non-walkers stay findable advertisers)")
@@ -112,6 +119,7 @@ func parseFlags() (*config, error) {
 	flag.IntVar(&c.targetDialBurst, "target-dial-burst", 2, "burst allowance for each active-dial target")
 	flag.StringVar(&logLevel, "log-level", "info", "log verbosity: debug|info|warn|error")
 	flag.Parse()
+	flag.Visit(func(f *flag.Flag) { c.advertiserNetsSet = c.advertiserNetsSet || f.Name == "advertiser-networks" })
 
 	level, err := parseLogLevel(logLevel)
 	if err != nil {

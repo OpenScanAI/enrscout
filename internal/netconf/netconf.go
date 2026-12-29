@@ -85,6 +85,8 @@ type Network struct {
 	genesisHash       common.Hash
 	genesisDifficulty uint64
 	knownForkHashes   [][4]byte
+	// SourceNodeCount is the node count a network source reported; it only ranks advertiser candidates.
+	SourceNodeCount uint64
 
 	// extraELForks are devnet genesis forks that the pinned go-ethereum has no field for.
 	extraELForks []elForkTime
@@ -591,7 +593,8 @@ func Classify(id forkid.ID) string {
 // network ID is checked as an additional guard against malformed peers.
 func ClassifyStatus(networkID uint64, genesis common.Hash) string {
 	for _, n := range registry {
-		if n.NetworkID == networkID && n.GenesisHash() == genesis {
+		// A static network without a genesis (a source network that listed none) accepts any genesis.
+		if n.NetworkID == networkID && (n.GenesisHash() == genesis || n.static() && n.genesisHash == (common.Hash{})) {
 			return n.Name
 		}
 	}

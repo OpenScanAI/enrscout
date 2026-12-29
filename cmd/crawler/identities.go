@@ -142,6 +142,7 @@ func newIdentityRuntime(ctx context.Context, cr *crawler, families []string, res
 	var fp *enrich.Fingerprinter
 	var clfp *enrich.CLFingerprinter
 	nodeDBAssigned := false
+	extraSeeded := false
 	identityCtx, cancelIdentities := context.WithCancel(ctx)
 	rt := &identityRuntime{cancel: cancelIdentities}
 	rt.build = func(spec identitySpec) (*runtimeIdentity, error) {
@@ -158,6 +159,10 @@ func newIdentityRuntime(ctx context.Context, cr *crawler, families []string, res
 		}
 		if spec.Layer == layerEL {
 			cfg.Bootnodes, err = netconf.Bootnodes(spec.Network)
+			if err == nil && !extraSeeded && spec.Walker {
+				cfg.Bootnodes = append(cfg.Bootnodes, conf.extraBootnodes...)
+				extraSeeded = true
+			}
 			if !nodeDBAssigned {
 				cfg.NodeDBPath = conf.nodeDB
 				nodeDBAssigned = true

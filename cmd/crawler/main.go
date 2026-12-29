@@ -218,6 +218,25 @@ func run() error {
 		return err
 	}
 
+	if conf.networkSource != "" {
+		// An unreachable source is fatal: silently falling back to Ethereum would crawl the wrong networks.
+		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		err := netconf.ApplySource(sctx, conf.networkSource, os.Getenv(netconf.SourceTokenEnv))
+		cancel()
+		if err != nil {
+			return fmt.Errorf("--network-source: %w", err)
+		}
+		slog.Info("network source loaded", "networks", netconf.Names())
+		if !conf.advertiserNetsSet && !conf.devnetOnly {
+			conf.advertiserNets = strings.Join(netconf.SelectAdvertiserNetworks(conf.advertiserMax), ",")
+			if conf.advertiserNets == "" {
+				return errors.New("--network-source: no network has both a genesis hash and bootnodes; set --advertiser-networks or authenticate with NETWORK_SOURCE_TOKEN")
+			}
+		}
+		// Bootnodes of networks without an advertiser are still crawled (seeded into the first EL walker).
+		conf.extraBootnodes = netconf.ExtraBootnodes(strings.Split(conf.advertiserNets, ","))
+		slog.Info("advertiser networks", "advertised", conf.advertiserNets, "extra-bootnodes", len(conf.extraBootnodes))
+	}
 	if conf.devnetDir != "" {
 		dcfg, err := devnetconfig.Register(conf.devnetDir)
 		if err != nil {

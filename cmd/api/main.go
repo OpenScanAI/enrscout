@@ -40,6 +40,7 @@ func run() error {
 	var (
 		addr        = flag.String("addr", ":8080", "HTTP listen address")
 		networksF   = flag.String("networks", "mainnet,hoodi,sepolia", "comma-separated networks to serve")
+		sourceF     = flag.String("network-source", "", "http(s) base URL (GET <url>/api/v1/networks) or JSON file listing the networks; when set it is the whole registry and --networks defaults to all of them (bearer token from $NETWORK_SOURCE_TOKEN)")
 		devnetDir   = flag.String("devnet-dir", "", "register the custom devnet described by this config directory before serving")
 		refresh     = flag.Duration("refresh", 60*time.Second, "snapshot refresh interval")
 		maxAge      = flag.Duration("max-snapshot-age", 15*time.Minute, "/readyz fails when the loaded snapshot is older than this")
@@ -52,6 +53,8 @@ func run() error {
 		storeFlags  = store.BindFlags(flag.CommandLine, "data", "filesystem snapshot dir")
 	)
 	flag.Parse()
+	networksSet := false
+	flag.Visit(func(f *flag.Flag) { networksSet = networksSet || f.Name == "networks" })
 
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	if strings.TrimSpace(*devnetDir) != "" {
@@ -60,6 +63,17 @@ func run() error {
 		}
 	}
 
+	if *sourceF != "" {
+		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		err := netconf.ApplySource(sctx, *sourceF, os.Getenv(netconf.SourceTokenEnv))
+		cancel()
+		if err != nil {
+			return fmt.Errorf("--network-source: %w", err)
+		}
+		if !networksSet {
+			*networksF = strings.Join(netconf.Names(), ",")
+		}
+	}
 	networks, err := netconf.ParseNetworkList(*networksF)
 	if err != nil {
 		return fmt.Errorf("--networks: %w", err)

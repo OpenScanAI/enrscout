@@ -18,8 +18,14 @@ export const NETWORK_COLOR: Record<string, string> = {
 export const ACCENT = "#3987e5";
 const MUTED = "#8a97ab";
 
+// Unknown (source-defined) networks get a stable colour derived from their name.
 export function networkColor(network: string): string {
-  return NETWORK_COLOR[network] ?? MUTED;
+  const known = NETWORK_COLOR[network];
+  if (known) return known;
+  if (!network) return MUTED;
+  let h = 0;
+  for (const c of network) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return CATEGORICAL[h % CATEGORICAL.length];
 }
 
 export function layerName(layer: string, unknown = "Unknown layer"): string {
