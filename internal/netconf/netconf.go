@@ -115,6 +115,12 @@ type forkMemo struct {
 	id  forkid.ID
 }
 
+// XDCDiscovery reports whether the network's DHT speaks XDPoSChain's discv4 variant (ping packet type 5,
+// no ENR). It is every static network: those are XDC chains (mainnet 50, apothem 51, devnet 5151 and
+// whatever a network source lists), and ordinary Ethereum networks are never static. GP5 nodes of these
+// networks still answer standard discv4, so the standard listener keeps running beside it.
+func (n *Network) XDCDiscovery() bool { return n.static() }
+
 func (n *Network) static() bool { return n.genesisFn == nil }
 
 // genesisTime is 0 for a static network, whose genesis timestamp is never consulted.

@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	xdpos   = regexp.MustCompile(`(?i)^v?2\.`)
+	xdpos   = regexp.MustCompile(`(?i)^v?[23]\.`)
 	xdcGeth = regexp.MustCompile(`(?i)^v?1\.\d+\.\d+-xdc`)
 )
 
@@ -44,7 +44,7 @@ func ExecutionVersion(name, version string) string {
 		}
 		return "Geth"
 	case "xdc":
-		// Both XDC clients announce "XDC": the legacy XDPoSChain is v2.x, the go-ethereum fork (GP5) v1.x-xdc.N.
+		// Both XDC clients announce "XDC": the XDPoSChain line is v2.x and v3.x, the go-ethereum fork (GP5) v1.x-xdc.N.
 		switch v := strings.TrimSpace(version); {
 		case xdpos.MatchString(v):
 			return "XDPoSChain"

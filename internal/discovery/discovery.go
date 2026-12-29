@@ -14,6 +14,7 @@ import (
 	"github.com/ethereum/go-ethereum/p2p/enr"
 	"github.com/ethereum/go-ethereum/p2p/netutil"
 
+	"github.com/MysticRyuujin/enrscout/internal/discovery/xdcv4"
 	"github.com/MysticRyuujin/enrscout/internal/netconf"
 	"github.com/MysticRyuujin/enrscout/internal/netpolicy"
 )
@@ -31,6 +32,7 @@ type endpoint struct {
 	res    resolver
 	v4     *discover.UDPv4
 	v5     *discover.UDPv5
+	xdc    *xdcv4.Node
 }
 
 type Config struct {
@@ -210,6 +212,18 @@ func New(cfg Config) (*Crawler, error) {
 		c.closers = append(c.closers, v4.Close, v5.Close)
 		c.endpoints = append(c.endpoints, endpoint{proto: "v4", family: fam, iter: v4.RandomNodes(), res: v4, v4: v4})
 		c.endpoints = append(c.endpoints, endpoint{proto: "v5", family: fam, iter: v5.RandomNodes(), res: v5, v5: v5})
+		if !cfg.CLOnly && cfg.Network.XDCDiscovery() {
+			// A second socket on an ephemeral port: the XDPoS DHT cannot share the standard listener, and
+			// replies and the remote's bonding ping arrive on the tuple our own ping opened.
+			xconn, err := listen(fam, 0)
+			if err != nil {
+				c.Close()
+				return nil, fmt.Errorf("listen %s xdc discovery: %w", fam, err)
+			}
+			xn := xdcv4.Listen(xconn, key, cfg.Bootnodes)
+			c.closers = append(c.closers, xn.Close)
+			c.endpoints = append(c.endpoints, endpoint{proto: "v4", family: fam, iter: xn.Iterator(), res: xn, xdc: xn})
+		}
 	}
 	return c, nil
 }
@@ -342,7 +356,7 @@ func (c *Crawler) ProbeFamilies(n *enode.Node) []string {
 	fams := nodeFamilies(n)
 	var out []string
 	for _, e := range c.endpoints {
-		if e.proto == "v4" && fams[e.family] {
+		if e.proto == "v4" && fams[e.family] && e.xdc == nil {
 			out = append(out, e.family)
 		}
 	}
@@ -358,6 +372,16 @@ func (c *Crawler) Ping(n *enode.Node, proto, family string) error {
 	var err error
 	if e.v4 != nil {
 		_, err = e.v4.Ping(target)
+		if err != nil {
+			// XDPoSChain nodes ignore the standard ping; try the variant where this identity has it.
+			for _, x := range c.endpoints {
+				if x.xdc != nil && x.family == family {
+					if xerr := x.xdc.Ping(target); xerr == nil {
+						return nil
+					}
+				}
+			}
+		}
 	} else {
 		_, err = e.v5.Ping(target)
 	}
