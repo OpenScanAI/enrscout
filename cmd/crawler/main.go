@@ -440,15 +440,34 @@ func run() error {
 
 	loops := newBackgroundLoops(ctx)
 	defer loops.Close()
+	// Seeds are pinned and fingerprinted straight over RLPx. Devnet: its bootnodes. XDC networks:
+	// their bootnodes too, because XDC-family clients that speak standard discv4 (reth, besu,
+	// erigon) never answer the XDPoS ping variant and would otherwise stay undiscovered.
+	seedNets := []string{}
 	if conf.devnetOnly {
-		boot, err := netconf.Bootnodes("devnet")
+		seedNets = append(seedNets, "devnet")
+	} else {
+		for _, name := range strings.Split(conf.advertiserNets, ",") {
+			if nw, err := netconf.Get(name); err == nil && nw.XDCDiscovery() {
+				seedNets = append(seedNets, name)
+			}
+		}
+	}
+	seeds := map[string][]*enode.Node{}
+	for _, name := range seedNets {
+		boot, err := netconf.Bootnodes(name)
 		if err != nil {
 			return err
 		}
+		seeds[name] = boot
+	}
+	if len(seeds) > 0 {
 		observeSeeds := func(now time.Time) {
-			for _, s := range boot {
-				if observed := set.ObserveSeedResult(s, "devnet", now); observed.Applied {
-					cr.enqueueFingerprint(s, now)
+			for name, boot := range seeds {
+				for _, s := range boot {
+					if observed := set.ObserveSeedResult(s, name, now); observed.Applied {
+						cr.enqueueFingerprint(s, now)
+					}
 				}
 			}
 		}
