@@ -521,6 +521,14 @@ func decodeEthStatus(data []byte, version uint, fp *Fingerprint) error {
 	protocolVersion, networkID, genesis, fork := status.fields()
 	fp.Network = netconf.ClassifyStatus(networkID, genesis)
 	fp.ForkID = fork
+	// The XDC pre-forkid Status carries no fork ID, so a zero ID would mark every legacy peer
+	// fork-stale. Its network id + genesis already proved membership; adopt that network's
+	// current fork ID so the peer counts as current.
+	if _, xdc := status.(*ethStatusXDC); xdc && fp.Network != "" {
+		if nw, err := netconf.Get(fp.Network); err == nil {
+			fp.ForkID = nw.CurrentForkIDAt(time.Now())
+		}
+	}
 	if r, ok := status.(*ethStatusRange); ok {
 		fp.Head = r.LatestBlock
 		fp.HeadAt = time.Now()
