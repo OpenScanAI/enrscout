@@ -790,6 +790,13 @@ func currentForkConditionAt(at time.Time, networks []string) (string, []any, err
 		if err != nil {
 			return "", nil, err
 		}
+		// XDC (static) networks: no ChainConfig to derive fork IDs from, and legacy peers send a
+		// pre-forkid Status, so a verified network membership is the current-fork test.
+		if nw.XDCDiscovery() {
+			parts = append(parts, "(network = ? AND layer = 'el')")
+			args = append(args, name)
+			continue
+		}
 		// A network without a consensus layer has no CL digest; the empty value matches no row.
 		clDigest := ""
 		if netconf.HasCL(name) {

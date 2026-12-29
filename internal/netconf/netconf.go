@@ -390,6 +390,10 @@ func IsCanonicalForkCompatibleAt(network, raw string, next uint64, at time.Time)
 func RowForkCurrentAt(layer, network, forkHash string, forkNext uint64, at time.Time) bool {
 	switch layer {
 	case "el":
+		// XDC: fork IDs are not derivable and legacy peers send none; membership is the test.
+		if n, err := Get(network); err == nil && n.XDCDiscovery() {
+			return true
+		}
 		return IsCanonicalForkCompatibleAt(network, forkHash, forkNext, at)
 	case "cl":
 		return IsCurrentCLForkAt(network, forkHash, at)
