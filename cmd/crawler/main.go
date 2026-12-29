@@ -367,11 +367,22 @@ func run() error {
 		MethodologyID:        methodologyID,
 	}
 
-	prev, err := restore(ctx, st, layout, set, geo, advertisedNetworks)
+	// With a network source every registered network is published, but only the advertised ones are
+	// guarded: a quiet custom network must not block the publish of the rest.
+	var extraNetworks []string
+	if conf.networkSource != "" && !conf.devnetOnly {
+		for _, name := range netconf.Names() {
+			if !slices.Contains(advertisedNetworks, name) {
+				extraNetworks = append(extraNetworks, name)
+			}
+		}
+	}
+	allNetworks := append(slices.Clone(advertisedNetworks), extraNetworks...)
+	prev, err := restore(ctx, st, layout, set, geo, allNetworks)
 	if err != nil {
 		return err
 	}
-	pruneGenerationsForNetworks(ctx, st, layout, conf.keepGens, prev, advertisedNetworks)
+	pruneGenerationsForNetworks(ctx, st, layout, conf.keepGens, prev, allNetworks)
 	if prev != nil && prev.Run.MethodologyID == methodologyID && !prev.Run.MethodologyStartedAt.IsZero() {
 		runMetadata.MethodologyStartedAt = prev.Run.MethodologyStartedAt
 	}
@@ -470,7 +481,7 @@ func run() error {
 			keepGenerations: conf.keepGens, keepAggregates: conf.keepAggregates, forcePublish: conf.forcePublish,
 		},
 		store: st, layout: layout, set: set, distinct: distinctState, run: runMetadata,
-		crawlerID: id, networks: advertisedNetworks, statePrefix: statePrefix, distinctKey: distinctStateKey,
+		crawlerID: id, networks: advertisedNetworks, extraNetworks: extraNetworks, statePrefix: statePrefix, distinctKey: distinctStateKey,
 		prev: prev,
 	}
 	timer := time.NewTimer(nextPublishDelay(time.Now(), conf.snapInterval, advertisedNetworks))

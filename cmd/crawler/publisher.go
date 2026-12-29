@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -30,16 +31,19 @@ type publishConfig struct {
 }
 
 type publisher struct {
-	cfg         publishConfig
-	store       store.Store
-	layout      snapshot.Layout
-	set         *nodeset.Set
-	distinct    *distinct.State
-	run         *snapshot.RunMetadata
-	crawlerID   string
-	networks    []string
-	statePrefix string
-	distinctKey string
+	cfg       publishConfig
+	store     store.Store
+	layout    snapshot.Layout
+	set       *nodeset.Set
+	distinct  *distinct.State
+	run       *snapshot.RunMetadata
+	crawlerID string
+	networks  []string
+	// extraNetworks are published when they have nodes but are exempt from the publish guards.
+	extraNetworks []string
+	published     []string
+	statePrefix   string
+	distinctKey   string
 
 	prev         *snapshot.Manifest
 	quarantines  int
@@ -207,8 +211,14 @@ func (p *publisher) build(now time.Time) (*snapshot.Manifest, map[string][]nodes
 		Run:           *p.run,
 		Networks:      make(map[string]snapshot.NetworkSnapshot, len(p.networks)),
 	}
-	byNet := p.set.SnapshotNetworks(p.networks)
-	for _, network := range p.networks {
+	byNet := p.set.SnapshotNetworks(append(slices.Clone(p.networks), p.extraNetworks...))
+	p.published = slices.Clone(p.networks)
+	for _, network := range p.extraNetworks {
+		if len(byNet[network]) > 0 {
+			p.published = append(p.published, network)
+		}
+	}
+	for _, network := range p.published {
 		rows := byNet[network]
 		m.Networks[network] = snapshot.NetworkSnapshot{
 			GenerationKey: p.layout.GenerationKey(network, now), NodeCount: len(rows),
@@ -219,8 +229,9 @@ func (p *publisher) build(now time.Time) (*snapshot.Manifest, map[string][]nodes
 }
 
 func (p *publisher) serialize(m *snapshot.Manifest, byNet map[string][]nodeset.Row) ([]generation, bool) {
-	gens := make([]generation, 0, len(p.networks))
-	for _, network := range p.networks {
+	list := p.publishList()
+	gens := make([]generation, 0, len(list))
+	for _, network := range list {
 		data, err := nodeset.ParquetFromRows(byNet[network])
 		if err != nil {
 			slog.Error("serialize snapshot", "network", network, "err", err)
@@ -252,7 +263,7 @@ func (p *publisher) admit(m *snapshot.Manifest) (admitted, forced bool) {
 			"min-current-nodes", p.cfg.minCurrentNodes)
 		return false, false
 	}
-	if reason := shrankTooMuch(p.prev, m, p.cfg.maxCollapsePct); reason != "" {
+	if reason := shrankTooMuch(p.guarded(p.prev), m, p.cfg.maxCollapsePct); reason != "" {
 		if !p.cfg.forcePublish || p.forceUsed || p.forcePending {
 			p.quarantine(reason, "network shrank too much since the last publish; restart with --force-publish if the reduction is intended",
 				"max-collapse-pct", p.cfg.maxCollapsePct)
@@ -333,7 +344,7 @@ func (p *publisher) recordPublished(ctx context.Context, m *snapshot.Manifest, g
 		mSnapshotBytes.WithLabelValues(g.network).Set(float64(len(g.data)))
 		slog.Info("snapshot published", "network", g.network, "nodes", g.count, "bytes", len(g.data))
 	}
-	pruneGenerationsForNetworks(ctx, p.store, p.layout, p.cfg.keepGenerations, m, p.networks)
+	pruneGenerationsForNetworks(ctx, p.store, p.layout, p.cfg.keepGenerations, m, p.publishList())
 }
 
 // The publish guards, in full. They catch one thing: a crawl that would replace good data with a
@@ -364,6 +375,30 @@ func shrankTooMuch(prev, current *snapshot.Manifest, maxCollapsePct int) string 
 		}
 	}
 	return ""
+}
+
+// guarded keeps only the guarded networks of a previous manifest, so extra networks never trip the
+// shrink guard. With no extras (no network source) it returns prev unchanged.
+func (p *publisher) guarded(prev *snapshot.Manifest) *snapshot.Manifest {
+	if prev == nil || len(p.extraNetworks) == 0 {
+		return prev
+	}
+	c := *prev
+	c.Networks = make(map[string]snapshot.NetworkSnapshot, len(p.networks))
+	for _, n := range p.networks {
+		if ns, ok := prev.Networks[n]; ok {
+			c.Networks[n] = ns
+		}
+	}
+	return &c
+}
+
+// publishList is what the last build selected; before any build it is the guarded networks.
+func (p *publisher) publishList() []string {
+	if p.published == nil {
+		return p.networks
+	}
+	return p.published
 }
 
 func belowFloor(current *snapshot.Manifest, networks []string, minCurrent int) string {

@@ -1807,3 +1807,39 @@ func TestNodesSearchMatchesAnyRecordOfTheNode(t *testing.T) {
 		t.Fatalf("search for a moved enode = %d nodes, want the stored node", len(res.Nodes))
 	}
 }
+
+func TestRefreshMissingConfiguredNetwork(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := nodeset.NewWithLimit(0)
+	set.Observe(mainnetNode(t), "v5", time.Now())
+	publishTestSnapshot(t, ctx, st, set, 1, time.Now().UTC())
+
+	strict, err := New(st, []string{"mainnet", "hoodi"}, t.TempDir(), "snapshots")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer strict.Close()
+	if err := strict.Refresh(ctx); err == nil {
+		t.Fatal("strict engine accepted a manifest missing a configured network")
+	}
+
+	lenient, err := New(st, []string{"mainnet", "hoodi"}, t.TempDir(), "snapshots")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lenient.Close()
+	lenient.AllowMissingNetworks()
+	if err := lenient.Refresh(ctx); err != nil {
+		t.Fatalf("lenient refresh: %v", err)
+	}
+	for network, want := range map[string]int{"mainnet": 1, "hoodi": 0} {
+		res, err := lenient.Nodes(ctx, Filter{Network: network})
+		if err != nil || res.Total != want {
+			t.Errorf("%s: total=%d err=%v, want %d", network, res.Total, err, want)
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"math/bits"
 	"os"
@@ -339,9 +340,12 @@ type Engine struct {
 	db       *sql.DB
 	store    store.Store
 	networks []string
-	dir      string
-	ownedDir bool
-	layout   snapshot.Layout
+	// allowMissing treats a configured network absent from the manifest as empty (set with a network
+	// source, where the crawler publishes only networks that have nodes).
+	allowMissing bool
+	dir          string
+	ownedDir     bool
+	layout       snapshot.Layout
 	// refreshMu serialises refreshes; publishMu is the narrow publication barrier readers take so
 	// they cannot straddle the table swap. Splitting them keeps object-store reads and the staging
 	// load, which dominate a refresh, from blocking requests.
@@ -454,6 +458,10 @@ func (e *Engine) State() State {
 	return e.state
 }
 
+// AllowMissingNetworks makes Refresh serve a configured network that the manifest lacks as empty
+// instead of failing. The strict default guards a fixed network list against a crawler that dropped one.
+func (e *Engine) AllowMissingNetworks() { e.allowMissing = true }
+
 func (e *Engine) Refresh(ctx context.Context) error {
 	e.refreshMu.Lock()
 	defer e.refreshMu.Unlock()
@@ -478,6 +486,10 @@ func (e *Engine) Refresh(ctx context.Context) error {
 	for i, net := range e.networks {
 		ns, ok := m.Networks[net]
 		if !ok {
+			if e.allowMissing {
+				slog.Debug("manifest has no snapshot for configured network; serving it empty", "network", net)
+				continue
+			}
 			return fmt.Errorf("manifest has no snapshot for configured network %q", net)
 		}
 		data, err := e.store.Get(ctx, ns.GenerationKey)

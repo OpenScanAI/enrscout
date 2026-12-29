@@ -114,6 +114,9 @@ func run() error {
 		return err
 	}
 	defer eng.Close()
+	if *sourceF != "" {
+		eng.AllowMissingNetworks()
+	}
 
 	initErr := eng.Refresh(ctx)
 	recordRefresh(eng, initErr)
