@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/forkid"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/p2p"
 	"github.com/ethereum/go-ethereum/p2p/enode"
@@ -775,7 +776,7 @@ func TestDecodeXDCStatus(t *testing.T) {
 				if err := decodeEthStatus(data, version, &fp); err != nil {
 					t.Fatalf("%s eth/%d %s: %v", nw, version, name, err)
 				}
-				if fp.Network != nw || fp.ForkID != n.CurrentForkIDAt(time.Now()) {
+				if fp.Network != nw || fp.ForkID != (forkid.ID{}) {
 					t.Fatalf("%s eth/%d %s: decoded %+v", nw, version, name, fp)
 				}
 			}
