@@ -80,6 +80,10 @@ func TestExecutionVersionXDC(t *testing.T) {
 		name, version, want string
 	}{
 		{"XDC", "v2.7.1-stable", "XDPoSChain"},
+		{"xone", "v0.2.21-e10d1dba-25122026", "xOne"},
+		{"xOnePy", "v0.1.3-016023c5-25122026", "xOnePy"},
+		{"xOneTS", "v0.2.2-0204a3e6-25122026", "xOneTS"},
+		{"XDC", "v3.0.0-testnet-3-audit", "XDPoSChain"},
 		{"XDC", "v2.6.8", "XDPoSChain"},
 		{"XDC", "v2.7.0", "XDPoSChain"},
 		{"XDC", "v2.7.1-stable-68b00c7e", "XDPoSChain"},

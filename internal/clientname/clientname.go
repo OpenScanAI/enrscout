@@ -52,6 +52,12 @@ func ExecutionVersion(name, version string) string {
 			return "XDC-Geth"
 		}
 		return "XDC"
+	case "xone":
+		return "xOne"
+	case "xonepy":
+		return "xOnePy"
+	case "xonets":
+		return "xOneTS"
 	case "op-geth", "opgeth":
 		return "OP-Geth"
 	case "nethermind":
@@ -122,6 +128,7 @@ var recognized = map[string]map[string]bool{
 		"Geth": true, "Nethermind": true, "Besu": true, "Erigon": true, "Reth": true,
 		"Ethrex": true, "EthereumJS": true, "Nimbus": true,
 		"XDPoSChain": true, "XDC-Geth": true, "XDC": true,
+		"xOne": true, "xOnePy": true, "xOneTS": true, // XDC xOne client family (Go, Python, TypeScript)
 	},
 	"cl": {
 		"Lighthouse": true, "Prysm": true, "Teku": true, "Nimbus": true, "Lodestar": true,

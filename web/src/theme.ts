@@ -97,6 +97,9 @@ export const CLIENT_COLOR: Readonly<Record<string, string>> = {
   grandine: "#F0784F",
   caplin: "#82B35A",
   ethlambda: "#9FD4FF",
+  xone: "#2FB5A8",
+  xonepy: "#3B7DD8",
+  xonets: "#C75BD1",
 };
 
 const LAYER_CLIENTS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -112,6 +115,9 @@ const LAYER_CLIENTS: Readonly<Record<string, ReadonlySet<string>>> = {
     "xdposchain",
     "xdc-geth",
     "xdc",
+    "xone",
+    "xonepy",
+    "xonets",
   ]),
   cl: new Set([
     "lighthouse",

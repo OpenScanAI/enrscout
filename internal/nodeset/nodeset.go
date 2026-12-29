@@ -1509,7 +1509,8 @@ func (n *Node) row() Row {
 		CGC: n.CGC, CGCKnown: n.CGCKnown,
 		HasV4: n.HasV4, HasV5: n.HasV5, Score: int32(n.Score),
 		FirstSeen: n.FirstSeen.Unix(), LastSeen: n.LastSeen.Unix(), LastCheck: n.LastCheck.Unix(), LastResolved: unixOrZero(n.LastResolved),
-		Client: validUTF8(n.Client), Version: validUTF8(n.ClientVersion), OS: validUTF8(n.OS), Lang: validUTF8(n.Lang), Caps: validUTF8(n.Capabilities),
+		// Re-applied at every publish so a client-name rule change (e.g. a new version format) relabels stored rows too.
+		Client: validUTF8(clientname.CanonicalVersion(n.Layer, n.Client, n.ClientVersion)), Version: validUTF8(n.ClientVersion), OS: validUTF8(n.OS), Lang: validUTF8(n.Lang), Caps: validUTF8(n.Capabilities),
 		Country: n.Country, City: n.City, Subdivision: n.Subdivision, Lat: n.Lat, Lon: n.Lon, ASN: uint32(n.ASN), Org: n.Org, Hosting: n.Hosting, HostingKnown: n.HostingKnown,
 		Geolocated: n.Geolocated, GeoAccuracyRadiusKM: n.GeoAccuracyRadiusKM,
 		FPStatus: n.fpStatus(), FPAttempts: int32(attempts), FPAt: unixOrZero(n.fpAt), FPNext: unixOrZero(n.fpNext),
