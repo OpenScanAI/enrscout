@@ -6,6 +6,11 @@ import (
 	"time"
 )
 
+var (
+	xdpos   = regexp.MustCompile(`(?i)^v?2\.`)
+	xdcGeth = regexp.MustCompile(`(?i)^v?1\.\d+\.\d+-xdc`)
+)
+
 var opGethVersion = regexp.MustCompile(`(?i)^v?1\.10[0-9]{4}\.[0-9]+(?:$|[-+])`)
 
 // Canonical normalizes client names from both self-declared ENR metadata and
@@ -38,6 +43,15 @@ func ExecutionVersion(name, version string) string {
 			return "OP-Geth"
 		}
 		return "Geth"
+	case "xdc":
+		// Both XDC clients announce "XDC": the legacy XDPoSChain is v2.x, the go-ethereum fork (GP5) v1.x-xdc.N.
+		switch v := strings.TrimSpace(version); {
+		case xdpos.MatchString(v):
+			return "XDPoSChain"
+		case xdcGeth.MatchString(v):
+			return "XDC-Geth"
+		}
+		return "XDC"
 	case "op-geth", "opgeth":
 		return "OP-Geth"
 	case "nethermind":
@@ -107,6 +121,7 @@ var recognized = map[string]map[string]bool{
 	"el": {
 		"Geth": true, "Nethermind": true, "Besu": true, "Erigon": true, "Reth": true,
 		"Ethrex": true, "EthereumJS": true, "Nimbus": true,
+		"XDPoSChain": true, "XDC-Geth": true, "XDC": true,
 	},
 	"cl": {
 		"Lighthouse": true, "Prysm": true, "Teku": true, "Nimbus": true, "Lodestar": true,

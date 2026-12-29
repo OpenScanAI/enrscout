@@ -74,3 +74,35 @@ func TestRecognized(t *testing.T) {
 		}
 	}
 }
+
+func TestExecutionVersionXDC(t *testing.T) {
+	cases := []struct {
+		name, version, want string
+	}{
+		{"XDC", "v2.7.1-stable", "XDPoSChain"},
+		{"XDC", "v2.6.8", "XDPoSChain"},
+		{"XDC", "v2.7.0", "XDPoSChain"},
+		{"XDC", "v2.7.1-stable-68b00c7e", "XDPoSChain"},
+		{"xdc", "2.7.1", "XDPoSChain"},
+		{"XDC", "v1.17.11-xdc.30-6ac780e6-20261219", "XDC-Geth"},
+		{"XDC", "v1.17.10-xdc.28-6ac780e6-20261219", "XDC-Geth"},
+		{"XDC", "v1.17.10", "XDC"},
+		{"XDC", "", "XDC"},
+		{"XDC", "v3.0.0", "XDC"},
+		{"Geth", "v1.17.11-xdc.30", "Geth"},
+		{"Nethermind", "v1.36.0", "Nethermind"},
+	}
+	for _, tc := range cases {
+		if got := ExecutionVersion(tc.name, tc.version); got != tc.want {
+			t.Errorf("ExecutionVersion(%q, %q) = %q, want %q", tc.name, tc.version, got, tc.want)
+		}
+		if got := CanonicalVersion("el", tc.name, tc.version); got != tc.want {
+			t.Errorf("CanonicalVersion(el, %q, %q) = %q, want %q", tc.name, tc.version, got, tc.want)
+		}
+	}
+	for _, name := range []string{"XDPoSChain", "XDC-Geth", "XDC"} {
+		if !Recognized("el", name) || Recognized("cl", name) {
+			t.Errorf("Recognized(%q) wrong", name)
+		}
+	}
+}

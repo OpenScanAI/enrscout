@@ -11,6 +11,8 @@ export const NETWORK_COLOR: Record<string, string> = {
   mainnet: "#3987e5",
   hoodi: "#199e70",
   sepolia: "#9085e9",
+  xdc: "#2a6de0",
+  apothem: "#d98a2b",
 };
 
 export const ACCENT = "#3987e5";
@@ -78,6 +80,9 @@ export const CLIENT_COLOR: Readonly<Record<string, string>> = {
   reth: "#F09A4A",
   ethrex: "#E46D5E",
   ethereumjs: "#C79A3D",
+  xdposchain: "#3F7FD6",
+  "xdc-geth": "#2FB8D8",
+  xdc: "#8DA3C4",
   lighthouse: "#E45D6F",
   prysm: "#A47BE8",
   teku: "#32A6D6",
@@ -98,6 +103,9 @@ const LAYER_CLIENTS: Readonly<Record<string, ReadonlySet<string>>> = {
     "ethrex",
     "ethereumjs",
     "nimbus",
+    "xdposchain",
+    "xdc-geth",
+    "xdc",
   ]),
   cl: new Set([
     "lighthouse",

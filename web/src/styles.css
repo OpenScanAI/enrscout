@@ -154,6 +154,12 @@ a {
 .net-pill.sepolia.active {
   background: var(--sepolia);
 }
+.net-pill.xdc.active {
+  background: #2a6de0;
+}
+.net-pill.apothem.active {
+  background: #d98a2b;
+}
 
 .content {
   max-width: 1440px;

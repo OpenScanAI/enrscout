@@ -19,6 +19,7 @@ import (
 	"github.com/ethereum/go-ethereum/p2p/rlpx"
 	"github.com/ethereum/go-ethereum/rlp"
 
+	"github.com/MysticRyuujin/enrscout/internal/clientname"
 	"github.com/MysticRyuujin/enrscout/internal/netconf"
 )
 
@@ -808,4 +809,20 @@ func mustSplitList(t *testing.T, data []byte) []byte {
 		t.Fatal(err)
 	}
 	return content
+}
+
+func TestParseNameXDCHello(t *testing.T) {
+	for name, want := range map[string]string{
+		"XDC/v2.7.1-stable": "XDPoSChain",
+		"XDC/v2.7.1-stable-68b00c7e/linux-amd64/go1.23.12":           "XDPoSChain",
+		"XDC/v2.6.8/linux-amd64/go1.21.0":                            "XDPoSChain",
+		"XDC/v1.17.11-xdc.30-6ac780e6-20261219/linux-amd64/go1.27.4": "XDC-Geth",
+		"XDC/v1.17.10-xdc.28-6ac780e6-20261219/linux-amd64/go1.27.4": "XDC-Geth",
+		"Nethermind/v1.36.0+abcdef/linux-x64/dotnet10.0.0":           "Nethermind",
+	} {
+		client, version, _, _ := parseName(name)
+		if got := clientname.ExecutionVersion(client, version); got != want {
+			t.Errorf("%s -> %q (client %q version %q), want %q", name, got, client, version, want)
+		}
+	}
 }
